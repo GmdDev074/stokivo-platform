@@ -134,7 +134,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment notes.
 - The Streamlit app must not use a service-role key.
 
 **Not yet complete / not yet verified as production-ready:**
-- End-to-end testing against real accounts, including email confirmation and session persistence.
+- End-to-end testing against real accounts, including email confirmation and browser-refresh / multi-tab session persistence.
 - Cross-tenant RLS testing with multiple unrelated accounts and businesses.
 - Full permission matrix testing for owner, manager and cashier.
 - End-to-end employee invitation/acceptance testing with confirmed email accounts.\n- End-to-end platform administrator testing with a designated admin and a non-admin account.
