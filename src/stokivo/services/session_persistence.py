@@ -30,6 +30,8 @@ def _encode_session(access_token: str, refresh_token: str, secret: str) -> str:
 def _decode_session(value: str, secret: str) -> tuple[str, str]:
     payload = _fernet(secret).decrypt(value.encode("ascii"))
     data = json.loads(payload.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Stored authentication session is malformed.")
     access_token = data.get("access_token")
     refresh_token = data.get("refresh_token")
     if not isinstance(access_token, str) or not isinstance(refresh_token, str):
@@ -69,7 +71,7 @@ def restore_session_from_cookie(client: Any, cookies: Any, secret: str) -> bool:
 
     try:
         access_token, refresh_token = _decode_session(encrypted, secret)
-    except (InvalidToken, ValueError, TypeError, UnicodeError):
+    except (InvalidToken, ValueError, TypeError, UnicodeError, AttributeError):
         clear_session_cookie(cookies)
         return False
 
