@@ -1,0 +1,44 @@
+# Keep Streamlit Community Cloud active with a real browser session.
+# HTTP requests alone are insufficient: Chromium runs the app JavaScript and
+# opens Streamlit's application WebSocket. If the app is asleep, the script
+# clicks the wake-up button and waits for the app to reconnect.
+
+name: Streamlit keep-alive
+
+on:
+  schedule:
+    # 00:00, 06:00, 12:00, 18:00 UTC
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: streamlit-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keep-alive:
+    name: Browser keep-alive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Visit Stokivo Streamlit app
+        env:
+          APP_URL: "https://stokivo-platform.streamlit.app/"
+          KEEPALIVE_HOLD_SECONDS: "25"
+          KEEPALIVE_NAV_TIMEOUT_MS: "60000"
+          KEEPALIVE_WAKE_TIMEOUT_MS: "180000"
+        run: python scripts/streamlit_keepalive.py
