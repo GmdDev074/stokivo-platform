@@ -37,7 +37,7 @@ except Exception:
     user = None
 
 if user is None:
-    render_authentication(client)
+    render_authentication(client, config)
     st.stop()
 
 with st.sidebar:
