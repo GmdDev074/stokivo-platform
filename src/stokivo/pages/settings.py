@@ -52,40 +52,22 @@ def _render_searchable_select(
     label: str,
     options: dict[str, str],
     state_key: str,
-    search_key: str,
     default_value: str,
 ) -> None:
-    st.text_input(
-        f"Search {label.lower()}",
-        key=search_key,
-        placeholder=f"Type to search {label.lower()}...",
-    )
-    search_term = st.session_state[search_key].strip().casefold()
-    filtered = [
-        value
-        for value, display in options.items()
-        if not search_term
-        or search_term in value.casefold()
-        or search_term in display.casefold()
-    ]
-
+    """Render a native searchable selectbox with its search inside the menu."""
+    option_values = list(options)
     current_value = st.session_state.get(state_key, default_value)
-    if current_value in options and current_value not in filtered:
-        filtered.insert(0, current_value)
 
-    if not filtered:
-        st.info(f"No {label.lower()} found. Try another search.")
-        return
-
-    if current_value not in filtered:
-        current_value = default_value if default_value in filtered else filtered[0]
+    if current_value not in options:
+        current_value = default_value if default_value in options else option_values[0]
 
     st.selectbox(
         label,
-        options=filtered,
-        index=filtered.index(current_value),
+        options=option_values,
+        index=option_values.index(current_value),
         format_func=lambda value: options[value],
         key=state_key,
+        help=f"Open the {label.lower()} dropdown and type to search its options.",
     )
 
 
@@ -106,7 +88,6 @@ def render(settings) -> None:
             "Currency",
             currency_options,
             "settings_currency",
-            "settings_currency_search",
             "PKR",
         )
     with timezone_col:
@@ -114,7 +95,6 @@ def render(settings) -> None:
             "Timezone",
             timezone_options,
             "settings_timezone",
-            "settings_timezone_search",
             "Asia/Karachi",
         )
 
