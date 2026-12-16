@@ -1,9 +1,13 @@
+import httpx
 import streamlit as st
 
 from stokivo.services.auth import sign_in, sign_up
 
 
-def render_authentication(client) -> None:
+def render_authentication(client, settings) -> None:
+    email_confirmation_enabled = _email_confirmation_enabled(
+        settings.supabase_url, settings.supabase_anon_key
+    )
     # Keep the complete authentication experience inside a constrained card.
     with st.container(key="auth-page"):
         st.markdown(
@@ -66,7 +70,9 @@ def render_authentication(client) -> None:
                     placeholder="At least 8 characters",
                     key="auth_signup_password",
                 )
-                st.caption("Use at least 8 characters. You can sign in after confirming your email if confirmation is enabled.")
+                st.caption("Use at least 8 characters.")
+                if email_confirmation_enabled is True:
+                    st.caption("You can sign in after confirming your email.")
                 submitted = st.form_submit_button(
                     "Create account", type="primary", use_container_width=True
                 )
@@ -90,6 +96,24 @@ def render_authentication(client) -> None:
                     except Exception as exc:
                         st.error(_auth_error(exc))
 
+
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _email_confirmation_enabled(supabase_url: str, anon_key: str) -> bool | None:
+    """Read the public Supabase Auth setting; None means it could not be verified."""
+    try:
+        response = httpx.get(
+            f"{supabase_url.rstrip('/')}/auth/v1/settings",
+            headers={"apikey": anon_key},
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        settings = response.json()
+        auto_confirm = settings.get("mailer_autoconfirm")
+        return not auto_confirm if isinstance(auto_confirm, bool) else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
 
 
 def _auth_error(exc: Exception) -> str:
