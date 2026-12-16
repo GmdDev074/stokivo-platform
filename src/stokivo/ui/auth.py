@@ -90,10 +90,6 @@ def render_authentication(client) -> None:
                     except Exception as exc:
                         st.error(_auth_error(exc))
 
-        st.markdown(
-            '<div class="auth-footer">Secure sign-in powered by Supabase</div>',
-            unsafe_allow_html=True,
-        )
 
 
 def _auth_error(exc: Exception) -> str:
