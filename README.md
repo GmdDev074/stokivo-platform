@@ -11,6 +11,7 @@ Stokivo is a Streamlit-based business workspace backed by Supabase. It is being 
 ### Application and authentication
 - Streamlit application entry point: `app.py`.
 - Supabase email/password sign-up, sign-in and sign-out.
+- Encrypted browser-cookie session persistence restores Supabase sessions after a full browser refresh; the cookie is cleared on explicit sign-out.
 - Profile row provisioning from the Supabase Auth user-created trigger.
 - Email confirmation is handled according to the Supabase Auth project configuration.
 - Authenticated users can create a business workspace.
@@ -75,6 +76,9 @@ The app expects the following Streamlit secrets (or equivalent environment varia
 [supabase]
 url = "https://YOUR_PROJECT_REF.supabase.co"
 anon_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"
+
+[auth]
+cookie_secret = "YOUR_LONG_RANDOM_SECRET"
 ```
 
 Supported environment variables:
@@ -82,6 +86,8 @@ Supported environment variables:
 - `SUPABASE_ANON_KEY`
 
 Use the Supabase publishable/anon key only. **Never place the Supabase service-role or secret key in Streamlit secrets, source control, or client-side code.** Database policies and RPC authorization are responsible for access control.
+
+Generate `cookie_secret` with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and add it directly to Streamlit Cloud → App settings → Secrets. Keep it private and stable; do not commit it or paste it into chat. The app encrypts the Supabase access/refresh token pair before storing it in the browser cookie. The cookie is marked Secure and SameSite=Lax; the cookie component does not provide HttpOnly, so this is encrypted client-readable storage rather than an HttpOnly server session. Changing the secret invalidates saved browser sessions.
 
 ### Database migrations
 
