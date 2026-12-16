@@ -41,15 +41,20 @@ if client is None:
     st.stop()
 
 if config.session_persistence_ready and not st.session_state.get("_stokivo_session_restore_checked"):
-    try:
-        restore_session_from_cookie(client, cookies, config.auth_cookie_secret)
-        st.session_state["_stokivo_session_restore_checked"] = True
-    except Exception:
-        st.error(
-            "We could not restore your saved session because the authentication service "
-            "is temporarily unavailable. Refresh the page and try again."
-        )
-        st.stop()
+    # CookieController's browser component can return its initial empty value before
+    # the browser cookie snapshot arrives. Only mark restoration complete once a
+    # cookie is actually present, so the next component-driven rerun can restore it.
+    saved_cookie = cookies.get("stokivo_auth_session")
+    if saved_cookie:
+        try:
+            restore_session_from_cookie(client, cookies, config.auth_cookie_secret)
+            st.session_state["_stokivo_session_restore_checked"] = True
+        except Exception:
+            st.error(
+                "We could not restore your saved session because the authentication service "
+                "is temporarily unavailable. Refresh the page and try again."
+            )
+            st.stop()
 
 try:
     user = current_user(client)
