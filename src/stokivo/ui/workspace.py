@@ -22,6 +22,21 @@ def _timezones() -> list[str]:
     return sorted(available_timezones())
 
 
+def _accept_invitation(client) -> None:
+    with st.expander("Have an employee invitation?", expanded=False):
+        st.write("Enter the one-time invitation code shared by your business owner or manager.")
+        with st.form("accept_business_invitation_workspace"):
+            token = st.text_input("Invitation code", type="password")
+            submitted = st.form_submit_button("Join business", type="primary")
+        if submitted:
+            try:
+                client.rpc("accept_business_invitation", {"p_token": token.strip()}).execute()
+                st.success("You have joined the business.")
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc).splitlines()[0][:240])
+
+
 def render_workspace_gate(client, user) -> dict | None:
     user_id = str(user.id)
     try:
@@ -34,6 +49,7 @@ def render_workspace_gate(client, user) -> dict | None:
     if not workspaces:
         st.markdown("## Set up your business")
         st.write("Create your first workspace. Your products, stock, sales and reports will belong to this business.")
+        _accept_invitation(client)
         currencies = _currencies()
         currency_codes = list(currencies)
         with st.form("create_first_workspace"):
@@ -67,6 +83,7 @@ def render_workspace_gate(client, user) -> dict | None:
                     st.caption(str(exc).splitlines()[0][:240])
         return None
 
+    _accept_invitation(client)
     business_ids = [row["id"] for row in workspaces]
     active_business_id = st.session_state.get("active_business_id")
     if active_business_id not in business_ids:
@@ -78,8 +95,7 @@ def render_workspace_gate(client, user) -> dict | None:
         row["id"]: f"{row['name']} · {row['role'].title()}" for row in workspaces
     }
     selected_business_id = st.selectbox(
-        "Business workspace",
-        business_ids,
+        "Business workspace", business_ids,
         index=business_ids.index(active_business_id),
         format_func=lambda value: business_labels[value],
         key="workspace_business_selector",
@@ -92,21 +108,6 @@ def render_workspace_gate(client, user) -> dict | None:
     branches = business["branches"]
     if not branches:
         st.warning("This workspace does not have an active branch yet.")
-        if business["role"] in ("owner", "manager"):
-            with st.form("create_first_branch"):
-                branch_name = st.text_input("Branch name", value="Main branch")
-                submitted = st.form_submit_button("Create branch", type="primary")
-            if submitted:
-                try:
-                    client.table("branches").insert(
-                        {"business_id": selected_business_id, "name": branch_name.strip()}
-                    ).execute()
-                    st.rerun()
-                except Exception as exc:
-                    st.error("Could not create the branch.")
-                    st.caption(str(exc).splitlines()[0][:240])
-        else:
-            st.info("Ask a business owner or manager to create a branch.")
         return None
 
     branch_ids = [row["id"] for row in branches]
@@ -118,11 +119,8 @@ def render_workspace_gate(client, user) -> dict | None:
     branch_by_id = {row["id"]: row for row in branches}
     branch_labels = {row["id"]: row["name"] for row in branches}
     selected_branch_id = st.selectbox(
-        "Branch",
-        branch_ids,
-        index=branch_ids.index(active_branch_id),
-        format_func=lambda value: branch_labels[value],
-        key="workspace_branch_selector",
+        "Branch", branch_ids, index=branch_ids.index(active_branch_id),
+        format_func=lambda value: branch_labels[value], key="workspace_branch_selector",
     )
     st.session_state["active_branch_id"] = selected_branch_id
     business["selected_branch"] = branch_by_id[selected_branch_id]
