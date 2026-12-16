@@ -12,14 +12,23 @@ if str(SRC) not in sys.path:
 from stokivo.config import get_settings
 from stokivo.services.auth import current_user, sign_out
 from stokivo.services.supabase_client import get_supabase
+from stokivo.services.session_persistence import persist_session_cookie, restore_session_from_cookie
 from stokivo.ui.auth import render_authentication
 from stokivo.ui.components import render_sidebar, render_topbar
 from stokivo.ui.styles import load_styles
 from stokivo.ui.workspace import render_workspace_gate
 from stokivo.pages import dashboard, expenses, inventory, platform_admin, reports, sales, settings as settings_page
+from streamlit_cookies_controller import CookieController
 
 load_styles()
 config = get_settings()
+cookies = CookieController(key="stokivo_auth_cookie_controller")
+
+if not config.session_persistence_ready:
+    st.warning(
+        "Persistent sign-in is not configured. Add [auth].cookie_secret "
+        "with a random secret of at least 32 characters in Streamlit Secrets."
+    )
 
 if not config.supabase_ready:
     st.error("Supabase is not configured.")
@@ -31,13 +40,23 @@ if client is None:
     st.error("Could not initialize the Supabase connection.")
     st.stop()
 
+if config.session_persistence_ready:
+    try:
+        restore_session_from_cookie(client, cookies, config.auth_cookie_secret)
+    except Exception:
+        st.error(
+            "We could not restore your saved session because the authentication service "
+            "is temporarily unavailable. Refresh the page and try again."
+        )
+        st.stop()
+
 try:
     user = current_user(client)
 except Exception:
     user = None
 
 if user is None:
-    render_authentication(client, config)
+    render_authentication(client, config, cookies)
     st.stop()
 
 # Platform-level authorization is checked from the signed-in user's protected profile row.
@@ -50,6 +69,12 @@ try:
 except Exception:
     st.error("Your account permissions could not be verified. Please refresh or sign in again.")
     st.stop()
+
+if config.session_persistence_ready:
+    try:
+        persist_session_cookie(client, cookies, config.auth_cookie_secret)
+    except Exception:
+        st.warning("Your session is active, but its browser persistence could not be updated.")
 
 if profile and profile.get("is_platform_admin") is True:
     st.session_state.pop("active_business_id", None)
@@ -66,7 +91,7 @@ if profile and profile.get("is_platform_admin") is True:
         st.caption("Global read-only access")
         st.divider()
         if st.button("Sign out", use_container_width=True, key="platform_admin_sign_out"):
-            sign_out(client)
+            sign_out(client, cookies)
             st.rerun()
     platform_admin.render(client, user)
     st.stop()
@@ -76,7 +101,7 @@ with st.sidebar:
     st.caption(getattr(user, "email", "") or "Authenticated account")
     if st.button("Sign out", use_container_width=True, key="workspace_sign_out"):
         try:
-            sign_out(client)
+            sign_out(client, cookies)
         finally:
             for key in ("active_business_id", "active_branch_id", "workspace_business_selector",
                         "workspace_branch_selector", "pos_cart", "pos_idempotency_key"):
