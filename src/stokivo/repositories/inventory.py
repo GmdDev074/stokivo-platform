@@ -86,27 +86,21 @@ def create_product(
     sku: str, name: str, category_id: str | None,
     cost_price: float, selling_price: float,
     reorder_level: float, opening_stock: float,
-) -> dict:
-    response = client.table("products").insert({
-        "business_id": business_id,
-        "sku": sku.strip(),
-        "name": name.strip(),
-        "category_id": category_id or None,
-        "cost_price": cost_price,
-        "selling_price": selling_price,
-        "reorder_level": reorder_level,
+) -> str:
+    response = client.rpc("create_product_with_stock", {
+        "p_business_id": business_id,
+        "p_branch_id": branch_id,
+        "p_sku": sku.strip(),
+        "p_name": name.strip(),
+        "p_category_id": category_id or None,
+        "p_cost_price": cost_price,
+        "p_selling_price": selling_price,
+        "p_reorder_level": reorder_level,
+        "p_opening_stock": opening_stock,
     }).execute()
-    product = response.data[0]
-    if opening_stock > 0:
-        client.rpc("adjust_stock", {
-            "p_business_id": business_id,
-            "p_branch_id": branch_id,
-            "p_product_id": product["id"],
-            "p_quantity_delta": opening_stock,
-            "p_movement_type": "opening",
-            "p_note": "Opening stock",
-        }).execute()
-    return product
+    if not response.data:
+        raise RuntimeError("Product creation did not return an identifier.")
+    return str(response.data)
 
 
 def adjust_stock(client, business_id: str, branch_id: str, product_id: str,
