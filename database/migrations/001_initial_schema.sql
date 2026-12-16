@@ -44,7 +44,6 @@ create table public.products (
  category_id uuid,sku text not null,barcode text,name text not null,description text,
  cost_price numeric(14,2) not null default 0 check(cost_price>=0),
  selling_price numeric(14,2) not null default 0 check(selling_price>=0),
- stock_quantity numeric(14,3) not null default 0 check(stock_quantity>=0),
  reorder_level numeric(14,3) not null default 0 check(reorder_level>=0),
  is_active boolean not null default true,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),
  unique(business_id,sku),unique(business_id,id),
@@ -148,7 +147,6 @@ create policy "Read own profile" on public.profiles for select to authenticated 
 create policy "Insert own profile" on public.profiles for insert to authenticated with check(id=(select auth.uid()));
 create policy "Update own profile" on public.profiles for update to authenticated using(id=(select auth.uid())) with check(id=(select auth.uid()));
 create policy "Members read businesses" on public.businesses for select to authenticated using(public.is_business_member(id));
-create policy "Users create businesses" on public.businesses for insert to authenticated with check(created_by=(select auth.uid()));
 create policy "Owners update businesses" on public.businesses for update to authenticated using(public.has_business_role(id,array['owner']::public.business_role[])) with check(public.has_business_role(id,array['owner']::public.business_role[]));
 create policy "Members read memberships" on public.business_members for select to authenticated using(public.is_business_member(business_id) or user_id=(select auth.uid()));
 create policy "Owners manage memberships" on public.business_members for all to authenticated using(public.has_business_role(business_id,array['owner']::public.business_role[])) with check(public.has_business_role(business_id,array['owner']::public.business_role[]));
@@ -163,10 +161,8 @@ create policy "Managers adjust inventory" on public.inventory for all to authent
 create policy "Members read movements" on public.stock_movements for select to authenticated using(public.is_business_member(business_id));
 create policy "Managers append movements" on public.stock_movements for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
 create policy "Members read sales" on public.sales for select to authenticated using(public.is_business_member(business_id));
-create policy "Members create sales" on public.sales for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager','cashier']::public.business_role[]) and created_by=(select auth.uid()));
 create policy "Managers update sales" on public.sales for update to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
 create policy "Members read sale lines" on public.sale_items for select to authenticated using(public.is_business_member(business_id));
-create policy "Members create sale lines" on public.sale_items for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager','cashier']::public.business_role[]));
 create policy "Managers read expenses" on public.expenses for select to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
 create policy "Managers create expenses" on public.expenses for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]) and created_by=(select auth.uid()));
 create policy "Members read suppliers" on public.suppliers for select to authenticated using(public.is_business_member(business_id));
