@@ -139,7 +139,16 @@ begin
         order by a.created_at desc)
       from (select * from public.audit_logs where business_id=p_business_id order by created_at desc limit 500) a
       left join auth.users u on u.id=a.actor_id
-    ),'[]'::jsonb)
+    ),'[]'::jsonb),
+    'stats', jsonb_build_object(
+      'members',(select count(*) from public.business_members where business_id=p_business_id),
+      'active_members',(select count(*) from public.business_members where business_id=p_business_id and is_active),
+      'branches',(select count(*) from public.branches where business_id=p_business_id),
+      'products',(select count(*) from public.products where business_id=p_business_id and is_active),
+      'sales_count',(select count(*) from public.sales where business_id=p_business_id and status='completed'),
+      'sales_total',coalesce((select sum(total) from public.sales where business_id=p_business_id and status='completed'),0),
+      'expenses_total',coalesce((select sum(amount) from public.expenses where business_id=p_business_id),0)
+    )
   ) into result;
   return result;
 end;
