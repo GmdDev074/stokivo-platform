@@ -17,6 +17,15 @@ Stokivo is a Streamlit-based business workspace backed by Supabase. It is being 
 - Workspace creation assigns the creator the owner role and creates a Main branch.
 - Users can select from businesses and branches where they have active membership.
 
+### Platform administration
+
+- A trusted `profiles.is_platform_admin` flag routes an administrator to a separate platform interface before organization discovery or onboarding.
+- Platform administrators with the flag enabled see global overview, organization search and details, users, and audit activity. This replaces the normal organization workspace UI; there is no workspace-switch control.
+- Global analytics are exposed through read-only database RPCs that independently verify the caller's platform-admin flag. RPC execution is denied to anonymous users and granted to authenticated users, with authorization enforced inside each function.
+- Platform revenue and expenses are grouped by organization currency and are not incorrectly summed across different currencies.
+- Organization detail screens show up to the latest 500 rows for products, sales, expenses, stock movements and audit events. The current organizations/users RPCs return matching rows without server-side pagination; this should be paginated before the platform grows substantially.
+- The platform admin dashboard does not provide customer-data mutation or account administration controls.
+
 ### Business operations
 - **Dashboard:** live branch-scoped sales, order count, expenses, inventory cost value, seven-day revenue trend and low-stock indicators.
 - **Inventory:** live product/category/branch stock listing, product creation with opening stock, stock adjustments and stock movement audit trail.
@@ -80,7 +89,7 @@ Apply the migrations to the intended Supabase project in order:
 
 1. `database/migrations/001_initial_schema.sql` — multi-tenant schema, roles, RLS foundation and profile trigger.
 2. `database/migrations/002_authenticated_workflows.sql` — authenticated business creation, stock adjustment and transactional POS checkout.
-3. `database/migrations/003_atomic_product_stock.sql` — atomic product creation with opening stock and audited stock adjustment.\n4. `database/migrations/004_employee_management.sql` — one-time employee invitations, invitation acceptance, role administration and owner-only branch management.
+3. `database/migrations/003_atomic_product_stock.sql` — atomic product creation with opening stock and audited stock adjustment.\n4. `database/migrations/004_employee_management.sql` — one-time employee invitations, invitation acceptance, role administration and owner-only branch management.\n5. `database/migrations/005_platform_admin_flag.sql` — protected platform administrator flag on profiles.\n6. `database/migrations/006_platform_admin_analytics.sql` — read-only, platform-admin-checked analytics RPCs for global overview, organizations, users, organization details and audit activity.
 
 The migrations are SQL source files in this repository. Applying a migration to one Supabase project does not automatically apply it to another project.
 
@@ -122,7 +131,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment notes.
 - End-to-end testing against real accounts, including email confirmation and session persistence.
 - Cross-tenant RLS testing with multiple unrelated accounts and businesses.
 - Full permission matrix testing for owner, manager and cashier.
-- Employee invitation and membership administration.
+- End-to-end employee invitation/acceptance testing with confirmed email accounts.\n- End-to-end platform administrator testing with a designated admin and a non-admin account.
 - Complete supplier and purchase-order workflows.
 - Password reset, account deletion, rate limiting and operational abuse controls.
 - Production backup/restore exercise, monitoring and incident procedures.
