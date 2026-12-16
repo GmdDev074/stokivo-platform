@@ -16,7 +16,7 @@ from stokivo.ui.auth import render_authentication
 from stokivo.ui.components import render_sidebar, render_topbar
 from stokivo.ui.styles import load_styles
 from stokivo.ui.workspace import render_workspace_gate
-from stokivo.pages import dashboard, expenses, inventory, reports, sales, settings as settings_page
+from stokivo.pages import dashboard, expenses, inventory, platform_admin, reports, sales, settings as settings_page
 
 load_styles()
 config = get_settings()
@@ -51,6 +51,37 @@ with st.sidebar:
                         "workspace_branch_selector", "pos_cart", "pos_idempotency_key"):
                 st.session_state.pop(key, None)
         st.rerun()
+
+# Platform-level authorization is checked from the signed-in user's protected profile row.
+# This check runs before workspace discovery so platform admins never enter the
+# organization onboarding/selector flow, even if they own or belong to a business.
+try:
+    profile = client.table("profiles").select("is_platform_admin").eq(
+        "id", str(user.id)
+    ).single().execute().data
+except Exception:
+    st.error("Your account permissions could not be verified. Please refresh or sign in again.")
+    st.stop()
+
+if profile and profile.get("is_platform_admin") is True:
+    st.session_state.pop("active_business_id", None)
+    st.session_state.pop("active_branch_id", None)
+    st.session_state.pop("workspace_business_selector", None)
+    st.session_state.pop("workspace_branch_selector", None)
+    st.session_state.pop("pos_cart", None)
+    st.session_state.pop("pos_idempotency_key", None)
+    with st.sidebar:
+        st.markdown("**Signed in**")
+        st.caption(getattr(user, "email", "") or "Authenticated account")
+        st.divider()
+        st.markdown("**PLATFORM ADMIN**")
+        st.caption("Global read-only access")
+        st.divider()
+        if st.button("Sign out", use_container_width=True, key="platform_admin_sign_out"):
+            sign_out(client)
+            st.rerun()
+    platform_admin.render(client, user)
+    st.stop()
 
 business = render_workspace_gate(client, user)
 if business is None:
