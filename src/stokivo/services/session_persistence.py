@@ -89,4 +89,8 @@ def restore_session_from_cookie(client: Any, cookies: Any, secret: str) -> bool:
 
 
 def clear_session_cookie(cookies: Any) -> None:
-    cookies.remove(COOKIE_NAME, path="/", secure=True, same_site="lax")
+    try:
+        cookies.remove(COOKIE_NAME, path="/", secure=True, same_site="lax")
+    except KeyError:
+        # CookieController raises when its in-memory cookie snapshot has no entry.
+        pass
