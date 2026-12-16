@@ -23,7 +23,7 @@ Stokivo is a Streamlit-based business workspace backed by Supabase. It is being 
 - **Point of sale:** product search, basket management, discounts, tax, payment method, transactional checkout and recent sales.
 - **Expenses:** record and review branch-scoped operating expenses (owner/manager write access).
 - **Reports:** date-range sales and expense reporting, inventory valuation and Excel export.
-- **Settings:** persist business name, currency, timezone and branch name/address (role-gated in the UI and protected by database policies).
+- **Settings:** persist business name, currency and timezone; owner-managed branches; employee invitations, role changes and access deactivation.
 
 The app uses Supabase as the persistent source of truth. Streamlit session state is used for transient UI selections and the POS basket, not as the business database. The interface is designed to stop when Supabase configuration is missing rather than silently showing demo records.
 
@@ -80,7 +80,7 @@ Apply the migrations to the intended Supabase project in order:
 
 1. `database/migrations/001_initial_schema.sql` — multi-tenant schema, roles, RLS foundation and profile trigger.
 2. `database/migrations/002_authenticated_workflows.sql` — authenticated business creation, stock adjustment and transactional POS checkout.
-3. `database/migrations/003_atomic_product_stock.sql` — atomic product creation with opening stock and audited stock adjustment.
+3. `database/migrations/003_atomic_product_stock.sql` — atomic product creation with opening stock and audited stock adjustment.\n4. `database/migrations/004_employee_management.sql` — one-time employee invitations, invitation acceptance, role administration and owner-only branch management.
 
 The migrations are SQL source files in this repository. Applying a migration to one Supabase project does not automatically apply it to another project.
 
@@ -96,6 +96,16 @@ The migrations are SQL source files in this repository. Applying a migration to 
 8. Deploy and verify sign-up, sign-in and business creation.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment notes.
+
+## Team roles and access
+
+- **Owner:** full business administration, branch creation/editing, employee invitations, manager/cashier role assignment, and employee activation/deactivation.
+- **Manager:** operational management and employee invitations; can invite and manage cashier accounts only. Cannot create branches, grant manager/owner access, or modify owner membership.
+- **Cashier:** point-of-sale checkout and read access needed for sales; cannot manage products/stock, expenses, employees, branches, or workspace settings. Cashier checkout does not expose discount/tax overrides.
+- Employees sign up with their own email/password account. An owner or manager creates a one-time invitation for that exact email; the employee confirms their email when required and enters the invitation code while signed in.
+- Invitation tokens are stored as SHA-256 hashes in the database, expire after seven days, are single-use, and are bound to the invited email.
+- Employee role changes and access deactivation/reactivation are audited. The owner role cannot be assigned or modified through employee management.
+- No service-role key or Supabase Auth Admin SDK is used to create employee accounts.
 
 ## Security model and important limitations
 
