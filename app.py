@@ -56,13 +56,19 @@ business = render_workspace_gate(client, user)
 if business is None:
     st.stop()
 
-PAGES = {
-    "Overview": ("⌂", dashboard.render),
-    "Inventory": ("▦", inventory.render),
-    "Point of sale": ("＋", sales.render),
-    "Expenses": ("↗", expenses.render),
-    "Reports": ("▤", reports.render),
-    "Settings": ("⚙", settings_page.render),
+if business["role"] == "cashier":
+    PAGES = {
+        "Inventory": ("▦", inventory.render),
+        "Point of sale": ("＋", sales.render),
+    }
+else:
+    PAGES = {
+        "Overview": ("⌂", dashboard.render),
+        "Inventory": ("▦", inventory.render),
+        "Point of sale": ("＋", sales.render),
+        "Expenses": ("↗", expenses.render),
+        "Reports": ("▤", reports.render),
+        "Settings": ("⚙", settings_page.render),
 }
 
 selected = render_sidebar(PAGES, demo_mode=False, business=business)
