@@ -10,18 +10,22 @@ def render(settings, business) -> None:
     client = get_supabase(settings)
     business_id = business["id"]
     branch_id = business["selected_branch"]["id"]
+    role = business["role"]
     frame = list_products(settings, business_id, branch_id)
 
-    search, category, action = st.columns([2, 1, 1])
+    search, category, action = st.columns([2.1, 1, 1], gap="medium", vertical_alignment="bottom")
     with search:
         query = st.text_input("Search products", placeholder="Search by name or SKU")
     with category:
         categories = ["All categories"] + sorted(frame.category.dropna().unique().tolist())
         selected_category = st.selectbox("Category", categories)
     with action:
-        st.write("")
-        with st.popover("＋ Add product", use_container_width=True):
-            _create_product_form(client, business_id, branch_id)
+        if role in ("owner", "manager"):
+            with st.popover("＋ Add product", use_container_width=True):
+                _create_product_form(client, business_id, branch_id)
+        else:
+            st.button("＋ Add product", use_container_width=True, disabled=True,
+                      help="Only owners and managers can add products.")
 
     filtered = frame.copy()
     if query:
@@ -48,6 +52,10 @@ def render(settings, business) -> None:
         },
     )
     st.caption(f"Showing {len(filtered)} of {len(frame)} products in this branch.")
+
+    if role not in ("owner", "manager"):
+        st.info("Stock adjustments are restricted to business owners and managers.")
+        return
 
     st.markdown("#### Adjust stock")
     if frame.empty:
