@@ -89,7 +89,13 @@ Use the Supabase publishable/anon key only. **Never place the Supabase service-r
 
 Generate `cookie_secret` with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and add it directly to Streamlit Cloud → App settings → Secrets. Keep it private and stable; do not commit it or paste it into chat. The app encrypts the Supabase access/refresh token pair before storing it in the browser cookie. The cookie is marked Secure and SameSite=Lax; the cookie component does not provide HttpOnly, so this is encrypted client-readable storage rather than an HttpOnly server session. Changing the secret invalidates saved browser sessions.
 
-### Database migrations
+#### Streamlit Community Cloud keep-alive
+
+The GitHub Actions workflow at `.github/workflows/streamlit-keepalive.yml` opens the deployed app with headless Chromium every six hours (UTC). It runs the app's JavaScript, clicks Streamlit's wake-up button when shown, and requires a Streamlit application WebSocket connection before reporting success. It can also be started manually from the repository's Actions tab using **Streamlit keep-alive → Run workflow**.
+
+The target is `https://stokivo-platform.streamlit.app/`. The browser check is implemented in `scripts/streamlit_keepalive.py`; it does not need Supabase credentials or any GitHub secrets. This workflow is a best-effort availability measure, not a guarantee against Streamlit platform sleep or hosting limits.
+
+## Database migrations
 
 Apply the migrations to the intended Supabase project in order:
 
