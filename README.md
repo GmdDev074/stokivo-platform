@@ -2,92 +2,155 @@
 
 **A clearer way to run your shop.**
 
-Stokivo is a cloud-based inventory and point-of-sale workspace for small and medium-sized businesses. The product is being built around multiple businesses, branches, employee roles and practical business reporting.
+Stokivo is a Streamlit-based business workspace backed by Supabase. It is being developed for small and growing retailers that need a single place to manage products, branch-level stock, sales, operating expenses and business reporting.
 
-> Current status: early UI scaffold with illustrative sample data. Authentication, product mutations, checkout and persistent expense workflows are not enabled yet. Do not use this preview for real financial records.
+> **Project status: working MVP foundation / active development.** Authentication, business onboarding, core inventory operations, POS checkout, expenses, reporting and workspace settings are connected to Supabase. Complete the production verification checklist below before using this deployment for live business transactions.
+
+## What is implemented
+
+### Application and authentication
+- Streamlit application entry point: `app.py`.
+- Supabase email/password sign-up, sign-in and sign-out.
+- Profile row provisioning from the Supabase Auth user-created trigger.
+- Email confirmation is handled according to the Supabase Auth project configuration.
+- Authenticated users can create a business workspace.
+- Workspace creation assigns the creator the owner role and creates a Main branch.
+- Users can select from businesses and branches where they have active membership.
+
+### Business operations
+- **Dashboard:** live branch-scoped sales, order count, expenses, inventory cost value, seven-day revenue trend and low-stock indicators.
+- **Inventory:** live product/category/branch stock listing, product creation with opening stock, stock adjustments and stock movement audit trail.
+- **Point of sale:** product search, basket management, discounts, tax, payment method, transactional checkout and recent sales.
+- **Expenses:** record and review branch-scoped operating expenses (owner/manager write access).
+- **Reports:** date-range sales and expense reporting, inventory valuation and Excel export.
+- **Settings:** persist business name, currency, timezone and branch name/address (role-gated in the UI and protected by database policies).
+
+The app uses Supabase as the persistent source of truth. Streamlit session state is used for transient UI selections and the POS basket, not as the business database. The interface is designed to stop when Supabase configuration is missing rather than silently showing demo records.
 
 ## Technology
 
-| Area | Choice |
+| Area | Technology |
 | --- | --- |
-| Application | Python 3.11+ |
-| UI | Streamlit with custom HTML/CSS |
+| Runtime | Python 3.11+ |
+| UI | Streamlit |
 | Database | Supabase PostgreSQL |
-| Authentication | Supabase Auth (integration phase) |
-| Access control | PostgreSQL Row Level Security |
-| Analytics | Pandas and Plotly |
+| Authentication | Supabase Auth |
+| Authorization | PostgreSQL Row Level Security and role-checking RPCs |
+| Data / reports | Pandas, Plotly, openpyxl |
+| Currency metadata | Babel |
 | Hosting target | Streamlit Community Cloud |
 
 ## Run locally
 
-Create and activate a Python virtual environment, then run:
+1. Create and activate a virtual environment.
+2. Install dependencies.
+3. Configure Supabase secrets.
+4. Start Streamlit.
 
-    pip install -r requirements.txt
-    streamlit run app.py
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.venv\\Scripts\\Activate.ps1
+# macOS / Linux:
+source .venv/bin/activate
 
-Windows activation: .venv\\Scripts\\activate  
-macOS/Linux activation: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-The app runs with clearly labelled sample data when Supabase credentials are absent.
+## Supabase configuration
 
-## Supabase setup
+The app expects the following Streamlit secrets (or equivalent environment variables):
 
-1. Create a Supabase project.
-2. Apply database/migrations/001_initial_schema.sql in the SQL editor.
-3. Copy .streamlit/secrets.toml.example to .streamlit/secrets.toml.
-4. Add the project URL and anon key.
-5. Never put a service-role key in this application.
+```toml
+[supabase]
+url = "https://YOUR_PROJECT_REF.supabase.co"
+anon_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"
+```
 
-The initial migration establishes profiles, businesses, memberships, branches, categories, products, per-branch inventory, stock movements, sales, sale items, expenses, suppliers, purchase orders and audit logs.
+Supported environment variables:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
 
-## Documentation
+Use the Supabase publishable/anon key only. **Never place the Supabase service-role or secret key in Streamlit secrets, source control, or client-side code.** Database policies and RPC authorization are responsible for access control.
 
-- Architecture: docs/ARCHITECTURE.md
-- Development: docs/DEVELOPMENT.md
-- Security: docs/SECURITY.md
-- Deployment: docs/DEPLOYMENT.md
+### Database migrations
 
-## Repository layout
+Apply the migrations to the intended Supabase project in order:
 
-    .
-    ├── app.py
-    ├── src/stokivo/
-    │   ├── config.py
-    │   ├── data/
-    │   ├── pages/
-    │   ├── repositories/
-    │   ├── services/
-    │   └── ui/
-    ├── database/migrations/
-    ├── docs/
-    ├── tests/
-    ├── .streamlit/
-    └── .github/workflows/
+1. `database/migrations/001_initial_schema.sql` — multi-tenant schema, roles, RLS foundation and profile trigger.
+2. `database/migrations/002_authenticated_workflows.sql` — authenticated business creation, stock adjustment and transactional POS checkout.
+3. `database/migrations/003_atomic_product_stock.sql` — atomic product creation with opening stock and audited stock adjustment.
 
-## Development principles
+The migrations are SQL source files in this repository. Applying a migration to one Supabase project does not automatically apply it to another project.
+
+## Deploy to Streamlit Community Cloud
+
+1. Push the intended code to the `main` branch.
+2. Create/select the app at [Streamlit Community Cloud](https://share.streamlit.io/).
+3. Select repository `GmdDev074/stokivo-platform`.
+4. Select branch `main`.
+5. Set the main file path to `app.py`.
+6. Add the Supabase secrets shown above in the app's Settings → Secrets.
+7. Configure Supabase Auth email confirmation and the deployed app URL under the project's Auth URL configuration / redirect allow list.
+8. Deploy and verify sign-up, sign-in and business creation.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment notes.
+
+## Security model and important limitations
+
+- Tenant-owned records carry a `business_id` and are protected by PostgreSQL RLS.
+- Business membership and role are checked in the database; a UI selection is not an authorization boundary.
+- Privileged database functions use `SECURITY DEFINER`, a fixed search path and explicit authenticated-user/role checks.
+- Product creation and opening-stock recording are performed atomically.
+- Stock changes create movement and audit records.
+- POS checkout validates current product and stock data in PostgreSQL, locks inventory rows, writes sale/line items, decrements inventory, records stock movements and audit logs in one transaction.
+- Checkout uses an idempotency key to protect against duplicate submissions.
+- The Streamlit app must not use a service-role key.
+
+**Not yet complete / not yet verified as production-ready:**
+- End-to-end testing against real accounts, including email confirmation and session persistence.
+- Cross-tenant RLS testing with multiple unrelated accounts and businesses.
+- Full permission matrix testing for owner, manager and cashier.
+- Employee invitation and membership administration.
+- Complete supplier and purchase-order workflows.
+- Password reset, account deletion, rate limiting and operational abuse controls.
+- Production backup/restore exercise, monitoring and incident procedures.
+- Independent security review of all policies and privileged functions.
+- Concurrent checkout and stock-adjustment tests under realistic load.
+
+Review [docs/SECURITY.md](docs/SECURITY.md) before handling real customer or financial data. Do not consider a successful deployment or database migration to be a substitute for these tests.
+
+## Repository structure
+
+```text
+.
+├── app.py
+├── requirements.txt
+├── src/stokivo/
+│   ├── config.py
+│   ├── pages/
+│   ├── repositories/
+│   ├── services/
+│   └── ui/
+├── database/migrations/
+├── docs/
+├── tests/
+├── .streamlit/
+└── .github/workflows/
+```
+
+## Development and CI
+
+The repository includes a GitHub Actions CI workflow for dependency installation, Ruff linting and pytest. Keep development-only tools separate from runtime dependencies where practical, and run the checks locally before pushing.
+
+## Product principles
 
 1. PostgreSQL is the source of truth; Streamlit session state is transient.
-2. Every tenant-owned row is scoped by business_id.
-3. Branch-specific stock is stored per branch.
-4. Stock movement history is retained as an audit trail.
+2. Business membership and RLS—not hidden UI controls—enforce tenant boundaries.
+3. Branch-specific stock is tracked independently.
+4. Stock movement and audit records explain inventory changes.
 5. A sale and its inventory effects must commit atomically.
-6. Demo data is labelled and never presented as persisted customer data.
-7. Secrets stay out of source control.
-8. Keep UI, business logic and persistence separated.
-
-## Current status
-
-- [x] Initial Streamlit application and navigation
-- [x] Human-centred visual foundation and responsive layout
-- [x] Dashboard, inventory, POS preview, expenses and reports
-- [x] Sample-data mode for public preview
-- [x] Supabase configuration boundary
-- [x] Initial multi-tenant PostgreSQL schema and RLS foundation
-- [x] Architecture, security, development and deployment documentation
-- [x] Basic automated tests and GitHub Actions workflow
-- [ ] Authentication and business onboarding
-- [ ] Branch and employee management
-- [ ] Product CRUD and stock receiving
-- [ ] Transactional POS checkout RPC
-- [ ] Persistent expenses and suppliers
-- [ ] Production reporting and operational hardening
+6. Secrets never belong in source control.
+7. UI, business logic and persistence remain separated.
+8. Incomplete workflows must be clearly identified rather than presented as production-ready.
