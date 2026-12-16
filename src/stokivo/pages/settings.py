@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, available_timezones
 
 import streamlit as st
@@ -6,6 +6,19 @@ from babel.core import get_global
 from babel.numbers import get_currency_name, get_currency_symbol
 
 from stokivo.ui.components import page_heading
+
+
+def _as_date(value) -> date | None:
+    """Normalize Babel validity dates across Babel data versions."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    raise TypeError(f"Unsupported currency validity date: {type(value).__name__}")
 
 
 def _currency_options() -> dict[str, str]:
@@ -18,8 +31,8 @@ def _currency_options() -> dict[str, str]:
         for code, start_date, end_date, is_tender in entries:
             if not is_tender:
                 continue
-            starts = datetime.strptime(start_date, "%Y-%m-%d").date() if start_date else None
-            ends = datetime.strptime(end_date, "%Y-%m-%d").date() if end_date else None
+            starts = _as_date(start_date)
+            ends = _as_date(end_date)
             if (starts is None or starts <= today) and (ends is None or ends >= today):
                 codes.add(code)
 
