@@ -71,7 +71,7 @@ create table public.sales (
  tax numeric(14,2) not null default 0 check(tax>=0),total numeric(14,2) not null check(total>=0),
  payment_method text not null default 'cash',status text not null default 'completed' check(status in ('completed','voided','refunded')),
  created_by uuid references auth.users(id),created_at timestamptz not null default now(),
- unique(business_id,idempotency_key),unique(business_id,receipt_number),
+ unique(business_id,id),unique(business_id,idempotency_key),unique(business_id,receipt_number),
  foreign key(business_id,branch_id) references public.branches(business_id,id)
 );
 create table public.sale_items (
