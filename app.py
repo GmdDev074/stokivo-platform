@@ -40,9 +40,10 @@ if client is None:
     st.error("Could not initialize the Supabase connection.")
     st.stop()
 
-if config.session_persistence_ready:
+if config.session_persistence_ready and not st.session_state.get("_stokivo_session_restore_checked"):
     try:
         restore_session_from_cookie(client, cookies, config.auth_cookie_secret)
+        st.session_state["_stokivo_session_restore_checked"] = True
     except Exception:
         st.error(
             "We could not restore your saved session because the authentication service "
@@ -59,6 +60,13 @@ if user is None:
     render_authentication(client, config, cookies)
     st.stop()
 
+if config.session_persistence_ready:
+    try:
+        # Persist any refreshed/rotated token pair before doing further data requests.
+        persist_session_cookie(client, cookies, config.auth_cookie_secret)
+    except Exception:
+        st.warning("Your session is active, but its browser persistence could not be updated.")
+
 # Platform-level authorization is checked from the signed-in user's protected profile row.
 # This check runs before workspace discovery so platform admins never enter the
 # organization onboarding/selector flow, even if they own or belong to a business.
@@ -69,12 +77,6 @@ try:
 except Exception:
     st.error("Your account permissions could not be verified. Please refresh or sign in again.")
     st.stop()
-
-if config.session_persistence_ready:
-    try:
-        persist_session_cookie(client, cookies, config.auth_cookie_secret)
-    except Exception:
-        st.warning("Your session is active, but its browser persistence could not be updated.")
 
 if profile and profile.get("is_platform_admin") is True:
     st.session_state.pop("active_business_id", None)
