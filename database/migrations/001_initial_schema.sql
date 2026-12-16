@@ -1,3 +1,11 @@
+-- Apply least-privilege defaults to objects created by the postgres role in public.
+alter default privileges for role postgres in schema public
+  revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke execute on functions from public, anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke usage, select on sequences from anon, authenticated;
+
 -- Stokivo multi-tenant PostgreSQL foundation. Review SECURITY.md before production.
 create extension if not exists pgcrypto;
 create type public.business_role as enum ('owner','manager','cashier');
@@ -113,19 +121,42 @@ create index sales_business_created_idx on public.sales(business_id,created_at d
 create index expenses_business_date_idx on public.expenses(business_id,expense_date desc);
 create index members_user_active_idx on public.business_members(user_id,is_active);
 
--- SECURITY DEFINER helpers avoid recursive RLS evaluation on business_members.
-create or replace function public.is_business_member(target_business uuid)
+-- Internal authorization helpers live outside the exposed Data API schema.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+create or replace function private.is_business_member(target_business uuid)
 returns boolean language sql stable security definer set search_path=''
-as $$
+as $
  select exists(select 1 from public.business_members bm where bm.business_id=target_business
  and bm.user_id=(select auth.uid()) and bm.is_active=true);
-$$;
-create or replace function public.has_business_role(target_business uuid, allowed_roles public.business_role[])
+$;
+create or replace function private.has_business_role(target_business uuid, allowed_roles public.business_role[])
 returns boolean language sql stable security definer set search_path=''
-as $$
+as $
  select exists(select 1 from public.business_members bm where bm.business_id=target_business
  and bm.user_id=(select auth.uid()) and bm.is_active=true and bm.role=any(allowed_roles));
-$$;
+$;
+revoke all on function private.is_business_member(uuid) from public, anon;
+revoke all on function private.has_business_role(uuid, public.business_role[]) from public, anon;
+grant execute on function private.is_business_member(uuid) to authenticated;
+grant execute on function private.has_business_role(uuid, public.business_role[]) to authenticated;
+
+-- Automatically provision a profile when Supabase Auth creates a user.
+create or replace function private.handle_new_user()
+returns trigger language plpgsql security definer set search_path=''
+as $
+begin
+  insert into public.profiles(id, full_name)
+  values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name', ''))
+  on conflict (id) do nothing;
+  return new;
+end;
+$;
+revoke all on function private.handle_new_user() from public, anon, authenticated;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function private.handle_new_user();
 
 alter table public.profiles enable row level security;
 alter table public.businesses enable row level security;
@@ -145,31 +176,31 @@ alter table public.audit_logs enable row level security;
 create policy "Read own profile" on public.profiles for select to authenticated using(id=(select auth.uid()));
 create policy "Insert own profile" on public.profiles for insert to authenticated with check(id=(select auth.uid()));
 create policy "Update own profile" on public.profiles for update to authenticated using(id=(select auth.uid())) with check(id=(select auth.uid()));
-create policy "Members read businesses" on public.businesses for select to authenticated using(public.is_business_member(id));
-create policy "Owners update businesses" on public.businesses for update to authenticated using(public.has_business_role(id,array['owner']::public.business_role[])) with check(public.has_business_role(id,array['owner']::public.business_role[]));
-create policy "Members read memberships" on public.business_members for select to authenticated using(public.is_business_member(business_id) or user_id=(select auth.uid()));
-create policy "Owners manage memberships" on public.business_members for all to authenticated using(public.has_business_role(business_id,array['owner']::public.business_role[])) with check(public.has_business_role(business_id,array['owner']::public.business_role[]));
-create policy "Members read branches" on public.branches for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers manage branches" on public.branches for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read categories" on public.categories for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers manage categories" on public.categories for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read products" on public.products for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers manage products" on public.products for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read inventory" on public.inventory for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers adjust inventory" on public.inventory for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read movements" on public.stock_movements for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers append movements" on public.stock_movements for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read sales" on public.sales for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers update sales" on public.sales for update to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Members read sale lines" on public.sale_items for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers read expenses" on public.expenses for select to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Managers create expenses" on public.expenses for insert to authenticated with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]) and created_by=(select auth.uid()));
-create policy "Members read suppliers" on public.suppliers for select to authenticated using(public.is_business_member(business_id));
-create policy "Managers manage suppliers" on public.suppliers for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Managers read purchase orders" on public.purchase_orders for select to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Managers manage purchase orders" on public.purchase_orders for all to authenticated using(public.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(public.has_business_role(business_id,array['owner','manager']::public.business_role[]));
-create policy "Owners read audit logs" on public.audit_logs for select to authenticated using(public.has_business_role(business_id,array['owner']::public.business_role[]));
-create policy "Members append audit logs" on public.audit_logs for insert to authenticated with check(public.is_business_member(business_id) and actor_id=(select auth.uid()));
+create policy "Members read businesses" on public.businesses for select to authenticated using(private.is_business_member(id));
+create policy "Owners update businesses" on public.businesses for update to authenticated using(private.has_business_role(id,array['owner']::public.business_role[])) with check(private.has_business_role(id,array['owner']::public.business_role[]));
+create policy "Members read memberships" on public.business_members for select to authenticated using(private.is_business_member(business_id) or user_id=(select auth.uid()));
+-- Direct writes are intentionally withheld; stock and checkout changes will use audited transactional RPCs.
+create policy "Members read branches" on public.branches for select to authenticated using(private.is_business_member(business_id));
+create policy "Managers manage branches" on public.branches for all to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Members read categories" on public.categories for select to authenticated using(private.is_business_member(business_id));
+create policy "Managers manage categories" on public.categories for all to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Members read products" on public.products for select to authenticated using(private.is_business_member(business_id));
+create policy "Managers manage products" on public.products for all to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Members read inventory" on public.inventory for select to authenticated using(private.is_business_member(business_id));
+-- Direct writes are intentionally withheld; stock and checkout changes will use audited transactional RPCs.
+create policy "Members read movements" on public.stock_movements for select to authenticated using(private.is_business_member(business_id));
+-- Direct writes are intentionally withheld; stock and checkout changes will use audited transactional RPCs.
+create policy "Members read sales" on public.sales for select to authenticated using(private.is_business_member(business_id));
+-- Direct writes are intentionally withheld; stock and checkout changes will use audited transactional RPCs.
+create policy "Members read sale lines" on public.sale_items for select to authenticated using(private.is_business_member(business_id));
+create policy "Managers read expenses" on public.expenses for select to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Managers create expenses" on public.expenses for insert to authenticated with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]) and created_by=(select auth.uid()));
+create policy "Members read suppliers" on public.suppliers for select to authenticated using(private.is_business_member(business_id));
+create policy "Managers manage suppliers" on public.suppliers for all to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Managers read purchase orders" on public.purchase_orders for select to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Managers manage purchase orders" on public.purchase_orders for all to authenticated using(private.has_business_role(business_id,array['owner','manager']::public.business_role[])) with check(private.has_business_role(business_id,array['owner','manager']::public.business_role[]));
+create policy "Owners read audit logs" on public.audit_logs for select to authenticated using(private.has_business_role(business_id,array['owner']::public.business_role[]));
+create policy "Members append audit logs" on public.audit_logs for insert to authenticated with check(private.is_business_member(business_id) and actor_id=(select auth.uid()));
 
 -- Atomic business onboarding: creates a tenant and its owner membership together.
 create or replace function public.create_business(business_name text,business_currency char(3) default 'PKR',business_timezone text default 'Asia/Karachi')
@@ -185,9 +216,8 @@ begin
  return new_id;
 end;
 $$;
+revoke all on function public.create_business(text,char,text) from public, anon;
 grant execute on function public.create_business(text,char,text) to authenticated;
-grant execute on function public.is_business_member(uuid) to authenticated;
-grant execute on function public.has_business_role(uuid,public.business_role[]) to authenticated;
 
 -- Create a profile automatically when Supabase Auth creates a user.
 create or replace function public.handle_new_user()
@@ -215,11 +245,11 @@ create trigger on_auth_user_created
 
 -- SECURITY DEFINER functions must not inherit PostgreSQL's default PUBLIC execute grant.
 revoke all on function public.create_business(text, character, text) from public, anon;
-revoke all on function public.is_business_member(uuid) from public, anon;
-revoke all on function public.has_business_role(uuid, public.business_role[]) from public, anon;
+revoke all on function private.is_business_member(uuid) from public, anon;
+revoke all on function private.has_business_role(uuid, public.business_role[]) from public, anon;
 grant execute on function public.create_business(text, character, text) to authenticated;
-grant execute on function public.is_business_member(uuid) to authenticated;
-grant execute on function public.has_business_role(uuid, public.business_role[]) to authenticated;
+grant execute on function private.is_business_member(uuid) to authenticated;
+grant execute on function private.has_business_role(uuid, public.business_role[]) to authenticated;
 
 -- Remove the platform bootstrap helper's unnecessary Data API execution grants.
 revoke all on function public.rls_auto_enable() from public, anon, authenticated;
@@ -240,3 +270,20 @@ grant select, insert on public.expenses to authenticated;
 grant select, insert, update, delete on public.suppliers to authenticated;
 grant select, insert, update, delete on public.purchase_orders to authenticated;
 grant select, insert on public.audit_logs to authenticated;
+
+-- Explicit Data API grants; row access is still constrained by RLS above.
+grant usage on schema public to authenticated;
+grant usage on type public.business_role, public.stock_movement_type to authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, update on public.businesses to authenticated;
+grant select on public.business_members to authenticated;
+grant select, insert, update, delete on public.branches, public.categories, public.products to authenticated;
+grant select on public.inventory, public.stock_movements to authenticated;
+grant select on public.sales, public.sale_items to authenticated;
+grant select, insert on public.expenses to authenticated;
+grant select, insert, update, delete on public.suppliers, public.purchase_orders to authenticated;
+grant select, insert on public.audit_logs to authenticated;
+grant usage, select on sequence public.audit_logs_id_seq to authenticated;
+
+-- Restrict the platform-installed helper from the exposed RPC surface.
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
