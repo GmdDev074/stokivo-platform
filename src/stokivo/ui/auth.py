@@ -53,7 +53,10 @@ def render_authentication(client, settings, cookies=None) -> None:
                             st.error("Sign-in did not return an active session. Please try again.")
                         else:
                             if cookies is not None and settings.session_persistence_ready:
-                                persist_session_cookie(client, cookies, settings.auth_cookie_secret)
+                                try:
+                                    persist_session_cookie(client, cookies, settings.auth_cookie_secret)
+                                except Exception:
+                                    st.warning("You are signed in, but this browser could not save the session.")
                             st.rerun()
                     except Exception as exc:
                         st.error(_auth_error(exc))
@@ -93,7 +96,10 @@ def render_authentication(client, settings, cookies=None) -> None:
                             response = sign_up(client, full_name, email, password)
                         if getattr(response, "session", None) is not None:
                             if cookies is not None and settings.session_persistence_ready:
-                                persist_session_cookie(client, cookies, settings.auth_cookie_secret)
+                                try:
+                                    persist_session_cookie(client, cookies, settings.auth_cookie_secret)
+                                except Exception:
+                                    st.warning("Your account is ready, but this browser could not save the session.")
                             st.success("Your account is ready.")
                             st.rerun()
                         else:
