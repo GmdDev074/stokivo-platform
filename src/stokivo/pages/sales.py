@@ -106,7 +106,9 @@ def render(settings, business) -> None:
                         st.error(str(exc).splitlines()[0][:240])
 
     st.markdown("#### Recent sales")
-    recent = client.table("sales").select("id,receipt_number,total,payment_method,created_at") \
-        .eq("business_id", business_id).eq("branch_id", branch_id) \
-        .order("created_at", desc=True).limit(10).execute().data or []
+    recent_query = client.table("sales").select("id,receipt_number,total,payment_method,created_at") \
+        .eq("business_id", business_id).eq("branch_id", branch_id)
+    if role == "cashier":
+        recent_query = recent_query.eq("created_by", str(client.auth.get_user().user.id))
+    recent = recent_query.order("created_at", desc=True).limit(10).execute().data or []
     st.dataframe(recent, hide_index=True, use_container_width=True)
