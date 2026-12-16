@@ -12,6 +12,7 @@ def render(settings, business) -> None:
     client = get_supabase(settings)
     business_id = business["id"]
     branch_id = business["selected_branch"]["id"]
+    role = business["role"]
     catalog = list_products(settings, business_id, branch_id)
 
     if catalog.empty:
@@ -73,8 +74,13 @@ def render(settings, business) -> None:
                 st.rerun()
 
             subtotal = sum(row["Total"] for row in cart_rows)
-            discount = st.number_input("Discount", min_value=0.0, max_value=float(subtotal), step=10.0)
-            tax = st.number_input("Tax", min_value=0.0, step=10.0)
+            if role in ("owner", "manager"):
+                discount = st.number_input("Discount", min_value=0.0, max_value=float(subtotal), step=10.0)
+                tax = st.number_input("Tax", min_value=0.0, step=10.0)
+            else:
+                discount = 0.0
+                tax = 0.0
+                st.caption("Cashier checkout uses the standard product prices. Discounts and tax overrides require a manager.")
             payment = st.selectbox("Payment method", ["cash", "card", "bank", "other"])
             st.metric("Total due", f"{subtotal - discount + tax:,.2f}")
             if st.button("Complete sale", type="primary", use_container_width=True):
