@@ -2,12 +2,16 @@ import httpx
 import streamlit as st
 
 from stokivo.services.auth import sign_in, sign_up
+from stokivo.services.session_persistence import persist_session_cookie
 
 
-def render_authentication(client, settings) -> None:
+def render_authentication(client, settings, cookies=None) -> None:
     email_confirmation_enabled = _email_confirmation_enabled(
         settings.supabase_url, settings.supabase_anon_key
     )
+    if not settings.session_persistence_ready:
+        st.info("Your sign-in will work, but it will not survive a browser refresh until the auth cookie secret is configured.")
+
     # Keep the complete authentication experience inside a constrained card.
     with st.container(key="auth-page"):
         st.markdown(
@@ -48,6 +52,8 @@ def render_authentication(client, settings) -> None:
                         if getattr(response, "session", None) is None:
                             st.error("Sign-in did not return an active session. Please try again.")
                         else:
+                            if cookies is not None and settings.session_persistence_ready:
+                                persist_session_cookie(client, cookies, settings.auth_cookie_secret)
                             st.rerun()
                     except Exception as exc:
                         st.error(_auth_error(exc))
@@ -86,6 +92,8 @@ def render_authentication(client, settings) -> None:
                         with st.spinner("Creating your account..."):
                             response = sign_up(client, full_name, email, password)
                         if getattr(response, "session", None) is not None:
+                            if cookies is not None and settings.session_persistence_ready:
+                                persist_session_cookie(client, cookies, settings.auth_cookie_secret)
                             st.success("Your account is ready.")
                             st.rerun()
                         else:
