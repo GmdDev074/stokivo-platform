@@ -1,43 +1,32 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, available_timezones
 
 import streamlit as st
 from babel.core import get_global
-from babel.numbers import get_currency_name, get_currency_symbol
+from babel.numbers import (
+    get_currency_name,
+    get_currency_symbol,
+    get_territory_currencies,
+)
 
 from stokivo.ui.components import page_heading
 
 
-def _as_date(value) -> date | None:
-    """Normalize Babel validity dates across Babel data versions."""
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        return date.fromisoformat(value)
-    raise TypeError(f"Unsupported currency validity date: {type(value).__name__}")
-
-
 def _currency_options() -> dict[str, str]:
     """Return current tender currencies used by territories worldwide."""
-    today = datetime.now(timezone.utc).date()
     territory_currencies = get_global("territory_currencies")
     codes: set[str] = set()
 
-    for entries in territory_currencies.values():
-        for code, start_date, end_date, is_tender in entries:
-            if not is_tender:
-                continue
-            starts = _as_date(start_date)
-            ends = _as_date(end_date)
-            if (starts is None or starts <= today) and (ends is None or ends >= today):
-                codes.add(code)
+    # Let Babel apply CLDR currency validity dates. The raw global dataset
+    # contains date representations that vary between Babel data releases.
+    for territory in territory_currencies:
+        codes.update(get_territory_currencies(territory, tender=True))
 
     return {
-        code: f"{code} — {get_currency_name(code, locale='en')} ({get_currency_symbol(code, locale='en')})"
+        code: (
+            f"{code} — {get_currency_name(code, locale='en')} "
+            f"({get_currency_symbol(code, locale='en')})"
+        )
         for code in sorted(codes)
     }
 
