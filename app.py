@@ -40,18 +40,6 @@ if user is None:
     render_authentication(client, config)
     st.stop()
 
-with st.sidebar:
-    st.markdown("**Signed in**")
-    st.caption(getattr(user, "email", "") or "Authenticated account")
-    if st.button("Sign out", use_container_width=True):
-        try:
-            sign_out(client)
-        finally:
-            for key in ("active_business_id", "active_branch_id", "workspace_business_selector",
-                        "workspace_branch_selector", "pos_cart", "pos_idempotency_key"):
-                st.session_state.pop(key, None)
-        st.rerun()
-
 # Platform-level authorization is checked from the signed-in user's protected profile row.
 # This check runs before workspace discovery so platform admins never enter the
 # organization onboarding/selector flow, even if they own or belong to a business.
@@ -82,6 +70,18 @@ if profile and profile.get("is_platform_admin") is True:
             st.rerun()
     platform_admin.render(client, user)
     st.stop()
+
+with st.sidebar:
+    st.markdown("**Signed in**")
+    st.caption(getattr(user, "email", "") or "Authenticated account")
+    if st.button("Sign out", use_container_width=True, key="workspace_sign_out"):
+        try:
+            sign_out(client)
+        finally:
+            for key in ("active_business_id", "active_branch_id", "workspace_business_selector",
+                        "workspace_branch_selector", "pos_cart", "pos_idempotency_key"):
+                st.session_state.pop(key, None)
+        st.rerun()
 
 business = render_workspace_gate(client, user)
 if business is None:
