@@ -127,16 +127,16 @@ revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 create or replace function private.is_business_member(target_business uuid)
 returns boolean language sql stable security definer set search_path=''
-as $
+as $$
  select exists(select 1 from public.business_members bm where bm.business_id=target_business
  and bm.user_id=(select auth.uid()) and bm.is_active=true);
-$;
+$$;
 create or replace function private.has_business_role(target_business uuid, allowed_roles public.business_role[])
 returns boolean language sql stable security definer set search_path=''
-as $
+as $$
  select exists(select 1 from public.business_members bm where bm.business_id=target_business
  and bm.user_id=(select auth.uid()) and bm.is_active=true and bm.role=any(allowed_roles));
-$;
+$$;
 revoke all on function private.is_business_member(uuid) from public, anon;
 revoke all on function private.has_business_role(uuid, public.business_role[]) from public, anon;
 grant execute on function private.is_business_member(uuid) to authenticated;
@@ -145,14 +145,14 @@ grant execute on function private.has_business_role(uuid, public.business_role[]
 -- Automatically provision a profile when Supabase Auth creates a user.
 create or replace function private.handle_new_user()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $$
 begin
   insert into public.profiles(id, full_name)
   values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name', ''))
   on conflict (id) do nothing;
   return new;
 end;
-$;
+$$;
 revoke all on function private.handle_new_user() from public, anon, authenticated;
 create trigger on_auth_user_created
   after insert on auth.users
