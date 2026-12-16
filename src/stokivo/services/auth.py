@@ -29,5 +29,11 @@ def sign_up(client: Any, full_name: str, email: str, password: str):
     )
 
 
-def sign_out(client: Any) -> None:
-    client.auth.sign_out()
+def sign_out(client: Any, cookies: Any | None = None) -> None:
+    try:
+        client.auth.sign_out()
+    finally:
+        if cookies is not None:
+            from stokivo.services.session_persistence import clear_session_cookie
+
+            clear_session_cookie(cookies)
