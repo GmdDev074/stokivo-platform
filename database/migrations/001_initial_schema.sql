@@ -178,7 +178,7 @@ create policy "Members append audit logs" on public.audit_logs for insert to aut
 
 -- Atomic business onboarding: creates a tenant and its owner membership together.
 create or replace function public.create_business(business_name text,business_currency char(3) default 'PKR',business_timezone text default 'Asia/Karachi')
-returns uuid language plpgsql security invoker set search_path=''
+returns uuid language plpgsql security definer set search_path=''
 as $$
 declare new_id uuid;
 begin
