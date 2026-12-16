@@ -6,6 +6,11 @@ secondaryBackgroundColor = "#FFFFFF"
 textColor = "#202722"
 font = "sans serif"
 
+[client]
+# Hide Streamlit developer controls (edit/deploy, rerun, clear cache, etc.)
+# for everyone viewing the deployed application.
+toolbarMode = "viewer"
+
 [server]
 headless = true
 enableCORS = false
