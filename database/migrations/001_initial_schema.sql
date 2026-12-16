@@ -219,58 +219,6 @@ $$;
 revoke all on function public.create_business(text,char,text) from public, anon;
 grant execute on function public.create_business(text,char,text) to authenticated;
 
--- Create a profile automatically when Supabase Auth creates a user.
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path=''
-as $$
-begin
-  insert into public.profiles(id, full_name)
-  values (
-    new.id,
-    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), '')
-  )
-  on conflict (id) do nothing;
-  return new;
-end;
-$$;
-
-revoke all on function public.handle_new_user() from public, anon, authenticated;
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
--- SECURITY DEFINER functions must not inherit PostgreSQL's default PUBLIC execute grant.
-revoke all on function public.create_business(text, character, text) from public, anon;
-revoke all on function private.is_business_member(uuid) from public, anon;
-revoke all on function private.has_business_role(uuid, public.business_role[]) from public, anon;
-grant execute on function public.create_business(text, character, text) to authenticated;
-grant execute on function private.is_business_member(uuid) to authenticated;
-grant execute on function private.has_business_role(uuid, public.business_role[]) to authenticated;
-
--- Remove the platform bootstrap helper's unnecessary Data API execution grants.
-revoke all on function public.rls_auto_enable() from public, anon, authenticated;
-
--- Explicit minimum Data API grants. RLS policies above remain the row-level boundary.
-grant usage on schema public to authenticated;
-grant select, insert, update on public.profiles to authenticated;
-grant select, update on public.businesses to authenticated;
-grant select, insert, update, delete on public.business_members to authenticated;
-grant select, insert, update, delete on public.branches to authenticated;
-grant select, insert, update, delete on public.categories to authenticated;
-grant select, insert, update, delete on public.products to authenticated;
-grant select, insert, update, delete on public.inventory to authenticated;
-grant select, insert on public.stock_movements to authenticated;
-grant select, update on public.sales to authenticated;
-grant select on public.sale_items to authenticated;
-grant select, insert on public.expenses to authenticated;
-grant select, insert, update, delete on public.suppliers to authenticated;
-grant select, insert, update, delete on public.purchase_orders to authenticated;
-grant select, insert on public.audit_logs to authenticated;
-
 -- Explicit Data API grants; row access is still constrained by RLS above.
 grant usage on schema public to authenticated;
 grant usage on type public.business_role, public.stock_movement_type to authenticated;
