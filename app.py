@@ -1,3 +1,11 @@
+from pathlib import Path
+import sys
+
+# Make the src-layout package importable when Streamlit runs app.py from the repo root.
+SRC = Path(__file__).resolve().parent / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
 import streamlit as st
 from stokivo.config import get_settings
 from stokivo.ui.components import render_sidebar, render_topbar
