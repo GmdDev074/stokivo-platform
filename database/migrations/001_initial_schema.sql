@@ -108,7 +108,6 @@ create table public.audit_logs (
 
 create index products_business_name_idx on public.products(business_id,name);
 create index products_business_barcode_idx on public.products(business_id,barcode);
-create index inventory_branch_product_idx on public.inventory(branch_id,product_id);
 create index stock_movements_business_created_idx on public.stock_movements(business_id,created_at desc);
 create index sales_business_created_idx on public.sales(business_id,created_at desc);
 create index expenses_business_date_idx on public.expenses(business_id,expense_date desc);
@@ -189,3 +188,55 @@ $$;
 grant execute on function public.create_business(text,char,text) to authenticated;
 grant execute on function public.is_business_member(uuid) to authenticated;
 grant execute on function public.has_business_role(uuid,public.business_role[]) to authenticated;
+
+-- Create a profile automatically when Supabase Auth creates a user.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $$
+begin
+  insert into public.profiles(id, full_name)
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), '')
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- SECURITY DEFINER functions must not inherit PostgreSQL's default PUBLIC execute grant.
+revoke all on function public.create_business(text, character, text) from public, anon;
+revoke all on function public.is_business_member(uuid) from public, anon;
+revoke all on function public.has_business_role(uuid, public.business_role[]) from public, anon;
+grant execute on function public.create_business(text, character, text) to authenticated;
+grant execute on function public.is_business_member(uuid) to authenticated;
+grant execute on function public.has_business_role(uuid, public.business_role[]) to authenticated;
+
+-- Remove the platform bootstrap helper's unnecessary Data API execution grants.
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+
+-- Explicit minimum Data API grants. RLS policies above remain the row-level boundary.
+grant usage on schema public to authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, update on public.businesses to authenticated;
+grant select, insert, update, delete on public.business_members to authenticated;
+grant select, insert, update, delete on public.branches to authenticated;
+grant select, insert, update, delete on public.categories to authenticated;
+grant select, insert, update, delete on public.products to authenticated;
+grant select, insert, update, delete on public.inventory to authenticated;
+grant select, insert on public.stock_movements to authenticated;
+grant select, update on public.sales to authenticated;
+grant select on public.sale_items to authenticated;
+grant select, insert on public.expenses to authenticated;
+grant select, insert, update, delete on public.suppliers to authenticated;
+grant select, insert, update, delete on public.purchase_orders to authenticated;
+grant select, insert on public.audit_logs to authenticated;
